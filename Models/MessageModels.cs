@@ -1,113 +1,119 @@
 using System;
 using System.Collections.Generic;
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace YouTuPiP.Models
 {
     public class MessageBase
     {
-        [JsonProperty("action")]
+        [JsonPropertyName("action")]
         public string Action { get; set; }
     }
 
     // Incoming messages from Chrome extension
     public class CreatePiPMessage : MessageBase
     {
-        [JsonProperty("videoUrl")]
+        [JsonPropertyName("videoUrl")]
         public string VideoUrl { get; set; }
 
-        [JsonProperty("videoTitle")]
+        [JsonPropertyName("videoTitle")]
         public string VideoTitle { get; set; }
 
-        [JsonProperty("currentTime")]
+        [JsonPropertyName("currentTime")]
         public double CurrentTime { get; set; }
 
-        [JsonProperty("isPlaying")]
+        [JsonPropertyName("isPlaying")]
         public bool IsPlaying { get; set; }
 
-        [JsonProperty("volume")]
+        [JsonPropertyName("volume")]
         public double Volume { get; set; }
 
-        [JsonProperty("playbackRate")]
+        [JsonPropertyName("playbackRate")]
         public double PlaybackRate { get; set; }
 
-        [JsonProperty("tabId")]
+        [JsonPropertyName("tabId")]
         public int TabId { get; set; }
 
-        [JsonProperty("windowId")]
+        [JsonPropertyName("windowId")]
         public int WindowId { get; set; }
     }
 
     public class UpdateStateMessage : MessageBase
     {
-        [JsonProperty("currentTime")]
+        [JsonPropertyName("currentTime")]
         public double CurrentTime { get; set; }
 
-        [JsonProperty("isPlaying")]
+        [JsonPropertyName("isPlaying")]
         public bool IsPlaying { get; set; }
 
-        [JsonProperty("volume")]
+        [JsonPropertyName("volume")]
         public double Volume { get; set; }
 
-        [JsonProperty("playbackRate")]
+        [JsonPropertyName("playbackRate")]
         public double PlaybackRate { get; set; }
     }
 
     public class ClosePiPMessage : MessageBase
     {
-        [JsonProperty("reason")]
+        [JsonPropertyName("reason")]
         public string Reason { get; set; }
+    }
+
+    public class HeartbeatMessage : MessageBase
+    {
+        [JsonPropertyName("timestamp")]
+        public long Timestamp { get; set; }
     }
 
     // Outgoing messages to Chrome extension
     public class PiPCreatedMessage : MessageBase
     {
-        [JsonProperty("success")]
+        [JsonPropertyName("success")]
         public bool Success { get; set; }
 
-        [JsonProperty("windowHandle")]
+        [JsonPropertyName("windowHandle")]
         public long WindowHandle { get; set; }
 
-        [JsonProperty("error")]
+        [JsonPropertyName("error")]
         public string Error { get; set; }
     }
 
     public class PiPClosedMessage : MessageBase
     {
-        [JsonProperty("reason")]
+        [JsonPropertyName("reason")]
         public string Reason { get; set; }
 
-        [JsonProperty("finalTime")]
+        [JsonPropertyName("finalTime")]
         public double FinalTime { get; set; }
 
-        [JsonProperty("wasPlaying")]
+        [JsonPropertyName("wasPlaying")]
         public bool WasPlaying { get; set; }
     }
 
     public class StateChangeMessage : MessageBase
     {
-        [JsonProperty("currentTime")]
+        [JsonPropertyName("currentTime")]
         public double CurrentTime { get; set; }
 
-        [JsonProperty("isPlaying")]
+        [JsonPropertyName("isPlaying")]
         public bool IsPlaying { get; set; }
 
-        [JsonProperty("volume")]
+        [JsonPropertyName("volume")]
         public double Volume { get; set; }
 
-        [JsonProperty("playbackRate")]
+        [JsonPropertyName("playbackRate")]
         public double PlaybackRate { get; set; }
     }
 
     public class ErrorMessage : MessageBase
     {
-        [JsonProperty("errorType")]
+        [JsonPropertyName("errorType")]
         public string ErrorType { get; set; }
 
-        [JsonProperty("message")]
+        [JsonPropertyName("message")]
         public string Message { get; set; }
 
-        [JsonProperty("code")]
+        [JsonPropertyName("code")]
         public string Code { get; set; }
     }
 }

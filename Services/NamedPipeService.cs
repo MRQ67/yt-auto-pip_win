@@ -3,7 +3,7 @@ using System.IO;
 using System.Threading.Tasks;
 using System.IO.Pipes;
 using System.Text;
-using Newtonsoft.Json;
+using System.Text.Json;
 using YouTuPiP.Models;
 
 namespace YouTuPiP.Services
@@ -87,7 +87,7 @@ namespace YouTuPiP.Services
                     var fullMessage = messageBuilder.ToString();
                     if (fullMessage.Contains("}"))
                     {
-                        await ProcessMessage(fullMessage);
+                        ProcessMessage(fullMessage);
                         messageBuilder.Clear();
                     }
                 }
@@ -98,11 +98,11 @@ namespace YouTuPiP.Services
             }
         }
 
-        private async Task ProcessMessage(string messageJson)
+        private void ProcessMessage(string messageJson)
         {
             try
             {
-                var message = JsonConvert.DeserializeObject<MessageBase>(messageJson);
+                var message = JsonSerializer.Deserialize<MessageBase>(messageJson);
                 if (message != null)
                 {
                     MessageReceived?.Invoke(this, message);
@@ -120,7 +120,7 @@ namespace YouTuPiP.Services
             {
                 if (_pipeServer?.IsConnected == true)
                 {
-                    var json = JsonConvert.SerializeObject(message);
+                    var json = JsonSerializer.Serialize(message);
                     var bytes = Encoding.UTF8.GetBytes(json);
                     await _pipeServer.WriteAsync(bytes, 0, bytes.Length);
                     await _pipeServer.FlushAsync();
@@ -139,7 +139,7 @@ namespace YouTuPiP.Services
                 using var client = new NamedPipeClientStream(".", _pipeName, PipeDirection.Out);
                 await client.ConnectAsync(5000);
                 
-                var json = JsonConvert.SerializeObject(message);
+                var json = JsonSerializer.Serialize(message);
                 var bytes = Encoding.UTF8.GetBytes(json);
                 await client.WriteAsync(bytes, 0, bytes.Length);
                 await client.FlushAsync();

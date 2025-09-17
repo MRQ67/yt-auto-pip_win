@@ -1,0 +1,9 @@
+{
+  "name": "com.youtu.pip",
+  "description": "YouTu PiP Native Messaging Host",
+  "path": "D:\\Youtube_autopip\\yt-auto-pip_win\\YouTuPiP.Proxy\\bin\\Debug\\net9.0-windows\\win-x64\\YouTuPiP.Proxy.exe",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://*/"
+  ]
+}

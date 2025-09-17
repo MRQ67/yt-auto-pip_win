@@ -2,7 +2,6 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 using YouTuPiP.Models;
@@ -16,7 +15,6 @@ namespace YouTuPiP.Windows
         private readonly ConfigurationService _configService;
         private readonly NamedPipeService _pipeService;
         private WebView2 _webView;
-        private bool _isVideoLoaded;
         private bool _isClosing;
 
         public PiPWindow(VideoInfo videoInfo, ConfigurationService configService, NamedPipeService pipeService)
@@ -121,7 +119,7 @@ namespace YouTuPiP.Windows
             {
                 var coreWebView2 = _webView.CoreWebView2;
                 
-                // Configure WebView2 settings
+                // Configure WebView2 settings for performance
                 coreWebView2.Settings.IsStatusBarEnabled = false;
                 coreWebView2.Settings.AreDefaultContextMenusEnabled = false;
                 coreWebView2.Settings.AreDevToolsEnabled = false;
@@ -129,6 +127,14 @@ namespace YouTuPiP.Windows
                 coreWebView2.Settings.AreHostObjectsAllowed = false;
                 coreWebView2.Settings.IsScriptEnabled = true;
                 coreWebView2.Settings.IsWebMessageEnabled = true;
+                
+                // Performance optimizations
+                coreWebView2.Settings.IsPasswordAutosaveEnabled = false;
+                coreWebView2.Settings.IsGeneralAutofillEnabled = false;
+                coreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
+                coreWebView2.Settings.IsSwipeNavigationEnabled = false;
+                coreWebView2.Settings.IsPinchZoomEnabled = false;
+                coreWebView2.Settings.IsBuiltInErrorPageEnabled = false;
 
                 // Load the video
                 LoadVideo();
@@ -153,7 +159,6 @@ namespace YouTuPiP.Windows
         {
             if (e.IsSuccess)
             {
-                _isVideoLoaded = true;
                 InjectCustomControls();
                 SyncVideoState();
             }
@@ -177,17 +182,25 @@ namespace YouTuPiP.Windows
                     `;
                     document.head.appendChild(style);
 
+                    // Throttle timeupdate events to reduce CPU usage
+                    let lastTimeUpdate = 0;
+                    const THROTTLE_INTERVAL = 1000; // Update every 1 second instead of every frame
+
                     // Listen for video events
                     const video = document.querySelector('video');
                     if (video) {
                         video.addEventListener('timeupdate', () => {
-                            window.chrome.webview.postMessage({
-                                type: 'timeupdate',
-                                currentTime: video.currentTime,
-                                isPlaying: !video.paused,
-                                volume: video.volume,
-                                playbackRate: video.playbackRate
-                            });
+                            const now = Date.now();
+                            if (now - lastTimeUpdate >= THROTTLE_INTERVAL) {
+                                lastTimeUpdate = now;
+                                window.chrome.webview.postMessage({
+                                    type: 'timeupdate',
+                                    currentTime: video.currentTime,
+                                    isPlaying: !video.paused,
+                                    volume: video.volume,
+                                    playbackRate: video.playbackRate
+                                });
+                            }
                         });
 
                         video.addEventListener('play', () => {
@@ -338,7 +351,7 @@ namespace YouTuPiP.Windows
                 WasPlaying = _videoInfo.State.IsPlaying
             };
 
-            _pipeService.SendToExtensionAsync(closeMessage);
+            _ = _pipeService.SendToExtensionAsync(closeMessage);
 
             Close();
         }
@@ -360,7 +373,7 @@ namespace YouTuPiP.Windows
             }
         }
 
-        public bool IsActive => IsVisible && !_isClosing;
+        public new bool IsActive => IsVisible && !_isClosing;
 
         protected override void OnClosed(EventArgs e)
         {

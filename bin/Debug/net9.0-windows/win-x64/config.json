@@ -1,0 +1,37 @@
+{
+  "Window": {
+    "DefaultWidth": 640,
+    "DefaultHeight": 360,
+    "DefaultPosition": "top-right",
+    "AlwaysOnTop": true,
+    "RememberPosition": true,
+    "RememberSize": true,
+    "MinWidth": 320,
+    "MinHeight": 180,
+    "MaxWidth": 1920,
+    "MaxHeight": 1080
+  },
+  "Video": {
+    "UpdateInterval": 100,
+    "Quality": "auto",
+    "Autoplay": true,
+    "Mute": false
+  },
+  "Communication": {
+    "PipeName": "YouTuPiP_Communication",
+    "Timeout": 5000,
+    "RetryAttempts": 3
+  },
+  "System": {
+    "MinimizeToTray": true,
+    "StartWithWindows": false,
+    "CheckForUpdates": true
+  },
+  "Ui": {
+    "BorderColor": "#ff0000",
+    "BorderWidth": 2,
+    "BorderRadius": 8,
+    "BackgroundColor": "#000000",
+    "ControlBarHeight": 40
+  }
+}

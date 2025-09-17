@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using System.Windows;
-using Newtonsoft.Json;
+using System.Text.Json;
 using YouTuPiP.Models;
 
 namespace YouTuPiP.Services
@@ -26,7 +26,7 @@ namespace YouTuPiP.Services
                 if (File.Exists(_configPath))
                 {
                     var json = File.ReadAllText(_configPath);
-                    _config = JsonConvert.DeserializeObject<AppConfiguration>(json) ?? new AppConfiguration();
+                    _config = JsonSerializer.Deserialize<AppConfiguration>(json) ?? new AppConfiguration();
                 }
                 else
                 {
@@ -46,7 +46,8 @@ namespace YouTuPiP.Services
         {
             try
             {
-                var json = JsonConvert.SerializeObject(_config, Formatting.Indented);
+                var options = new JsonSerializerOptions { WriteIndented = true };
+                var json = JsonSerializer.Serialize(_config, options);
                 File.WriteAllText(_configPath, json);
             }
             catch (Exception ex)

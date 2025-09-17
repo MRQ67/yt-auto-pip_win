@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
 using System.Windows;
 using System.Windows.Forms;
 using YouTuPiP.Models;
@@ -11,29 +13,48 @@ namespace YouTuPiP
 {
     public partial class App : Application
     {
+        private static Mutex _mutex;
         private ConfigurationService _configService;
         private NamedPipeService _pipeService;
+        private ProxyCommunicationService _proxyService;
         private List<PiPWindow> _activeWindows;
         private NotifyIcon _trayIcon;
         private bool _isShuttingDown;
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            // Check for single instance
+            const string mutexName = "YouTuPiP_SingleInstance";
+            _mutex = new Mutex(true, mutexName, out bool isNewInstance);
+            
+            if (!isNewInstance)
+            {
+                // Another instance is already running
+                System.Windows.MessageBox.Show("YouTu PiP is already running. Check the system tray.", 
+                    "Already Running", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+                Shutdown();
+                return;
+            }
+
             base.OnStartup(e);
 
             // Initialize services
             _configService = new ConfigurationService();
             _pipeService = new NamedPipeService(_configService.Config.Communication.PipeName);
+            _proxyService = new ProxyCommunicationService("YouTuPiP_Communication");
             _activeWindows = new List<PiPWindow>();
 
             // Setup system tray
             SetupSystemTray();
 
-            // Start listening for messages
+            // Start listening for messages from both services
             _pipeService.MessageReceived += OnMessageReceived;
             _pipeService.ErrorOccurred += OnErrorOccurred;
+            _proxyService.MessageReceived += OnMessageReceived;
+            _proxyService.ErrorOccurred += OnErrorOccurred;
 
-            _pipeService.StartListeningAsync();
+            _ = _pipeService.StartListeningAsync();
+            _ = _proxyService.StartListeningAsync();
 
             // Hide main window (we only show PiP windows)
             MainWindow = new Window { Visibility = Visibility.Hidden };
@@ -63,8 +84,8 @@ namespace YouTuPiP
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Error setting up system tray: {ex.Message}", "System Tray Error", 
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                System.Windows.MessageBox.Show($"Error setting up system tray: {ex.Message}", "System Tray Error", 
+                    System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
             }
         }
 
@@ -74,6 +95,14 @@ namespace YouTuPiP
             {
                 try
                 {
+                    if (message == null)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] Received null message");
+                        return;
+                    }
+                    
+                    System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] Message received: {message.Action}");
+                    
                     switch (message.Action)
                     {
                         case "create_pip":
@@ -85,12 +114,48 @@ namespace YouTuPiP
                         case "close_pip":
                             HandleClosePiP(message as ClosePiPMessage);
                             break;
+                        case "heartbeat":
+                            HandleHeartbeat(message as HeartbeatMessage);
+                            break;
+                        default:
+                            System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] Unknown message action: {message.Action}");
+                            // Send error response for unknown actions
+                            var errorResponse = new ErrorMessage
+                            {
+                                Action = "error",
+                                ErrorType = "UnknownAction",
+                                Message = $"Unknown message action: {message.Action}",
+                                Code = "UNKNOWN_ACTION"
+                            };
+                            _ = _pipeService.SendToExtensionAsync(errorResponse);
+                            break;
                     }
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"Error handling message: {ex.Message}", "Message Error", 
-                        MessageBoxButton.OK, MessageBoxImage.Error);
+                    System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] Error handling message: {ex.Message}");
+                    System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] Stack trace: {ex.StackTrace}");
+                    
+                    // Send error response to extension
+                    try
+                    {
+                        var errorResponse = new ErrorMessage
+                        {
+                            Action = "error",
+                            ErrorType = ex.GetType().Name,
+                            Message = ex.Message,
+                            Code = "MESSAGE_HANDLING_ERROR"
+                        };
+                        _ = _pipeService.SendToExtensionAsync(errorResponse);
+                    }
+                    catch (Exception responseEx)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] Failed to send error response: {responseEx.Message}");
+                    }
+                    
+                    // Show user-friendly error message
+                    System.Windows.MessageBox.Show($"Error handling message: {ex.Message}", "Message Error", 
+                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
                 }
             });
         }
@@ -99,6 +164,29 @@ namespace YouTuPiP
         {
             try
             {
+                if (message == null)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] HandleCreatePiP called with null message");
+                    SendErrorResponse("pip_created", "Null message received", "NULL_MESSAGE");
+                    return;
+                }
+                
+                System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] HandleCreatePiP called: {message.VideoUrl}");
+                
+                // Validate required fields
+                if (string.IsNullOrEmpty(message.VideoUrl))
+                {
+                    System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] Missing video URL");
+                    SendErrorResponse("pip_created", "Missing video URL", "MISSING_VIDEO_URL");
+                    return;
+                }
+                
+                if (string.IsNullOrEmpty(message.VideoTitle))
+                {
+                    System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] Missing video title");
+                    message.VideoTitle = "Unknown Video"; // Provide default
+                }
+                
                 var videoInfo = new VideoInfo
                 {
                     VideoUrl = message.VideoUrl,
@@ -107,17 +195,23 @@ namespace YouTuPiP
                     WindowId = message.WindowId,
                     State = new VideoState
                     {
-                        CurrentTime = message.CurrentTime,
+                        CurrentTime = Math.Max(0, message.CurrentTime),
                         IsPlaying = message.IsPlaying,
-                        Volume = message.Volume,
-                        PlaybackRate = message.PlaybackRate
+                        Volume = Math.Max(0, Math.Min(1, message.Volume)),
+                        PlaybackRate = Math.Max(0.25, Math.Min(4, message.PlaybackRate))
                     }
                 };
 
+                System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] Creating PiP window for: {videoInfo.VideoTitle}");
+                
                 var pipWindow = new PiPWindow(videoInfo, _configService, _pipeService);
                 _activeWindows.Add(pipWindow);
 
+                System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] PiP window created, showing...");
                 pipWindow.Show();
+                pipWindow.Activate();
+
+                System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] PiP window shown successfully");
 
                 // Send success response
                 var response = new PiPCreatedMessage
@@ -128,20 +222,55 @@ namespace YouTuPiP
                     Error = null
                 };
 
-                _pipeService.SendToExtensionAsync(response);
+                _ = _pipeService.SendToExtensionAsync(response);
             }
             catch (Exception ex)
             {
+                System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] Error in HandleCreatePiP: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] Stack trace: {ex.StackTrace}");
+                
                 // Send error response
+                SendErrorResponse("pip_created", ex.Message, ex.GetType().Name);
+            }
+        }
+        
+        private void SendErrorResponse(string action, string errorMessage, string errorCode)
+        {
+            try
+            {
                 var response = new PiPCreatedMessage
                 {
-                    Action = "pip_created",
+                    Action = action,
                     Success = false,
                     WindowHandle = 0,
-                    Error = ex.Message
+                    Error = errorMessage
                 };
 
-                _pipeService.SendToExtensionAsync(response);
+                _ = _pipeService.SendToExtensionAsync(response);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] Failed to send error response: {ex.Message}");
+            }
+        }
+
+        private void HandleHeartbeat(HeartbeatMessage message)
+        {
+            try
+            {
+                System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] Received heartbeat from extension");
+                
+                // Send heartbeat response back
+                var response = new MessageBase
+                {
+                    Action = "heartbeat"
+                };
+                
+                _ = _pipeService.SendToExtensionAsync(response);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] Error handling heartbeat: {ex.Message}");
             }
         }
 
@@ -196,8 +325,8 @@ namespace YouTuPiP
 
         private void OnShowSettings(object sender, EventArgs e)
         {
-            MessageBox.Show("Settings functionality will be implemented in a future version.", 
-                "Settings", MessageBoxButton.OK, MessageBoxImage.Information);
+            System.Windows.MessageBox.Show("Settings functionality will be implemented in a future version.", 
+                "Settings", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
         }
 
         private void OnExit(object sender, EventArgs e)
@@ -220,7 +349,10 @@ namespace YouTuPiP
 
             // Clean up resources
             _pipeService?.StopListening();
+            _proxyService?.StopListening();
             _trayIcon?.Dispose();
+            _mutex?.ReleaseMutex();
+            _mutex?.Dispose();
 
             base.OnExit(e);
         }
